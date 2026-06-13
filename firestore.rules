@@ -1,0 +1,129 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function hasUserDoc() {
+      return signedIn() && exists(userPath(request.auth.uid));
+    }
+
+    function currentUser() {
+      return get(userPath(request.auth.uid));
+    }
+
+    function isOwner() {
+      return hasUserDoc() && currentUser().data.role == "owner";
+    }
+
+    function isAdmin() {
+      return hasUserDoc() && currentUser().data.role in ["owner", "admin"];
+    }
+
+    function isSeedOwner(uid) {
+      return signedIn() &&
+        uid == request.auth.uid &&
+        request.auth.token.email == "matthewstock08@icloud.com";
+    }
+
+    function validOwnerProfile(uid) {
+      return isSeedOwner(uid) &&
+        request.resource.data.keys().hasOnly([
+          "email",
+          "displayName",
+          "role",
+          "allAccess",
+          "allowedAlbumIds",
+          "allowedCategoryIds",
+          "createdAt",
+          "updatedAt",
+          "lastLoginAt"
+        ]) &&
+        request.resource.data.email == "matthewstock08@icloud.com" &&
+        request.resource.data.role == "owner" &&
+        request.resource.data.allAccess == true &&
+        request.resource.data.allowedAlbumIds == [] &&
+        request.resource.data.allowedCategoryIds == [];
+    }
+
+    function albumPath(albumId) {
+      return /databases/$(database)/documents/albums/$(albumId);
+    }
+
+    function album(albumId) {
+      return get(albumPath(albumId));
+    }
+
+    function albumExists(albumId) {
+      return exists(albumPath(albumId));
+    }
+
+    function albumIsPublic(albumId) {
+      return albumExists(albumId) && album(albumId).data.visibility == "public";
+    }
+
+    function hasAlbumAccess(albumId) {
+      return hasUserDoc() && albumExists(albumId) && (
+        currentUser().data.role in ["owner", "admin"] ||
+        (
+          currentUser().data.role == "trusted" &&
+          (
+            currentUser().data.allAccess == true ||
+            currentUser().data.allowedAlbumIds.hasAny([albumId]) ||
+            currentUser().data.allowedCategoryIds.hasAny([album(albumId).data.categoryId])
+          )
+        ) ||
+        (
+          currentUser().data.role == "limited" &&
+          currentUser().data.allowedAlbumIds.hasAny([albumId])
+        )
+      );
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (uid == request.auth.uid || isAdmin());
+      allow create, update: if validOwnerProfile(uid);
+      allow delete: if false;
+    }
+
+    match /categories/{categoryId} {
+      allow read: if resource.data.visibleInDropdown == true || isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /albums/{albumId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+
+      match /photos/{photoId} {
+        allow read: if albumIsPublic(albumId) || hasAlbumAccess(albumId);
+        allow create, update, delete: if isAdmin();
+      }
+
+      match /passcodes/{passcodeId} {
+        allow read: if isAdmin();
+        allow create, update, delete: if false;
+      }
+    }
+
+    match /homepageCycleImages/{imageId} {
+      allow read: if resource.data.active == true || isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /siteContent/{contentId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

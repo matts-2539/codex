@@ -1,0 +1,114 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userPath(uid) {
+      return /databases/(default)/documents/users/$(uid);
+    }
+
+    function hasUserDoc() {
+      return signedIn() && firestore.exists(userPath(request.auth.uid));
+    }
+
+    function currentUser() {
+      return firestore.get(userPath(request.auth.uid));
+    }
+
+    function isAdmin() {
+      return hasUserDoc() && currentUser().data.role in ["owner", "admin"];
+    }
+
+    function albumPath(albumId) {
+      return /databases/(default)/documents/albums/$(albumId);
+    }
+
+    function albumExists(albumId) {
+      return firestore.exists(albumPath(albumId));
+    }
+
+    function album(albumId) {
+      return firestore.get(albumPath(albumId));
+    }
+
+    function photoPath(albumId, photoId) {
+      return /databases/(default)/documents/albums/$(albumId)/photos/$(photoId);
+    }
+
+    function photoExists(albumId, photoId) {
+      return firestore.exists(photoPath(albumId, photoId));
+    }
+
+    function photo(albumId, photoId) {
+      return firestore.get(photoPath(albumId, photoId));
+    }
+
+    function homepageImagePath(imageId) {
+      return /databases/(default)/documents/homepageCycleImages/$(imageId);
+    }
+
+    function hasAlbumAccess(albumId) {
+      return hasUserDoc() && albumExists(albumId) && (
+        currentUser().data.role in ["owner", "admin"] ||
+        (
+          currentUser().data.role == "trusted" &&
+          (
+            currentUser().data.allAccess == true ||
+            currentUser().data.allowedAlbumIds.hasAny([albumId]) ||
+            currentUser().data.allowedCategoryIds.hasAny([album(albumId).data.categoryId])
+          )
+        ) ||
+        (
+          currentUser().data.role == "limited" &&
+          currentUser().data.allowedAlbumIds.hasAny([albumId])
+        )
+      );
+    }
+
+    function albumIsPublic(albumId) {
+      return albumExists(albumId) && album(albumId).data.visibility == "public";
+    }
+
+    function originalsDownloadable(albumId, photoId) {
+      return albumExists(albumId) &&
+        photoExists(albumId, photoId) &&
+        album(albumId).data.downloadsEnabled == true &&
+        photo(albumId, photoId).data.downloadEnabled == true;
+    }
+
+    match /homepageCycle/{imageId}/{fileName=**} {
+      allow read: if firestore.exists(homepageImagePath(imageId)) &&
+        firestore.get(homepageImagePath(imageId)).data.active == true;
+      allow write, delete: if isAdmin();
+    }
+
+    match /albums/{albumId}/covers/{fileName=**} {
+      allow read: if albumExists(albumId) &&
+        album(albumId).data.showCoverPublicly == true;
+      allow write, delete: if isAdmin();
+    }
+
+    match /albums/{albumId}/photos/{photoId}/previews/{fileName=**} {
+      allow read: if albumIsPublic(albumId) || hasAlbumAccess(albumId);
+      allow write, delete: if isAdmin();
+    }
+
+    match /albums/{albumId}/photos/{photoId}/originals/{fileName=**} {
+      allow read: if (albumIsPublic(albumId) && originalsDownloadable(albumId, photoId)) ||
+        (hasAlbumAccess(albumId) && originalsDownloadable(albumId, photoId)) ||
+        isAdmin();
+      allow write, delete: if isAdmin();
+    }
+
+    match /album-zips/{albumId}/{fileName=**} {
+      allow read, write, delete: if false;
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
