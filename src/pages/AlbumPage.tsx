@@ -1,4 +1,4 @@
-import { ArrowLeft, Download, Lock } from "lucide-react";
+import { ArrowLeft, ChevronRight, Download, Lock } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { EmptyState } from "../components/EmptyState";
@@ -152,10 +152,17 @@ export function AlbumPage() {
 
   return (
     <main className="album-page">
+      <nav className="breadcrumbs" aria-label="Breadcrumb">
+        <Link to="/">Home</Link>
+        <ChevronRight size={14} />
+        <Link to="/#gallery">Albums</Link>
+        <ChevronRight size={14} />
+        <span>{album.title}</span>
+      </nav>
       <div className="album-topbar">
         <Link className="back-link" to="/">
           <ArrowLeft size={17} />
-          Gallery
+          Back to albums
         </Link>
         <button
           className="button"
@@ -167,7 +174,7 @@ export function AlbumPage() {
           {zipBusy ? "Preparing..." : "Download ZIP"}
         </button>
       </div>
-      <header className="album-header">
+      <header className="album-header album-hero-panel">
         <p className="section-kicker">{album.categoryName || "Uncategorized"}</p>
         <h1>{album.title}</h1>
         <div className="album-header-meta">

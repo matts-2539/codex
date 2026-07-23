@@ -1,7 +1,7 @@
 import { Edit3, Plus, Save, Trash2 } from "lucide-react";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { ConfirmModal } from "../components/ConfirmModal";
-import { MONTHS } from "../constants";
+import { MONTHS, PUBLIC_CATEGORY_PRESETS } from "../constants";
 import { createAlbumPasscode, deleteAlbumDeep } from "../services/callables";
 import { listenAlbums, listenAllCategories, upsertAlbum } from "../services/galleryService";
 import type { Album, Category, AlbumVisibility } from "../types";
@@ -34,6 +34,14 @@ const emptyForm: AlbumForm = {
   showCoverPublicly: true,
 };
 
+function normalizeCategoryName(value: string) {
+  return value.trim().toLowerCase();
+}
+
+function presetCategoryValue(label: string) {
+  return `preset:${label}`;
+}
+
 export function AlbumManager() {
   const [albums, setAlbums] = useState<Album[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -60,6 +68,47 @@ export function AlbumManager() {
     [albums, selectedAlbumId],
   );
 
+  const categoryOptions = useMemo(() => {
+    const savedNames = new Set(categories.map((category) => normalizeCategoryName(category.name)));
+    const presetOptions = PUBLIC_CATEGORY_PRESETS.filter((label) => !savedNames.has(normalizeCategoryName(label))).map(
+      (label) => ({
+        id: presetCategoryValue(label),
+        name: label,
+        isPreset: true,
+      }),
+    );
+
+    return [
+      ...categories.map((category) => ({
+        id: category.id,
+        name: category.name,
+        isPreset: false,
+      })),
+      ...presetOptions,
+    ];
+  }, [categories]);
+
+  function getAlbumCategoryFormValue(album: Album) {
+    if (album.categoryId) return album.categoryId;
+    if (album.categoryName && album.categoryName !== "Uncategorized") return presetCategoryValue(album.categoryName);
+    return "";
+  }
+
+  function resolveCategorySelection(value: string) {
+    if (value.startsWith("preset:")) {
+      return {
+        id: "",
+        name: value.replace("preset:", "") || "Uncategorized",
+      };
+    }
+
+    const category = categories.find((item) => item.id === value);
+    return {
+      id: category?.id || "",
+      name: category?.name || "Uncategorized",
+    };
+  }
+
   function editAlbum(album: Album) {
     setSelectedAlbumId(album.id);
     setPasscodeLabel("Album access");
@@ -69,7 +118,7 @@ export function AlbumManager() {
       title: album.title,
       slug: album.slug,
       description: album.description,
-      categoryId: album.categoryId,
+      categoryId: getAlbumCategoryFormValue(album),
       month: album.month,
       year: album.year,
       visibility: album.visibility,
@@ -94,13 +143,13 @@ export function AlbumManager() {
     setSuccess("");
     let savedAlbumId = "";
     try {
-      const category = categories.find((item) => item.id === form.categoryId);
+      const category = resolveCategorySelection(form.categoryId);
       savedAlbumId = await upsertAlbum(selectedAlbumId, {
         title: form.title,
         slug: form.slug || slugify(form.title),
         description: form.description,
-        categoryId: category?.id || "",
-        categoryName: category?.name || "Uncategorized",
+        categoryId: category.id,
+        categoryName: category.name,
         month: Number(form.month),
         year: Number(form.year),
         visibility: form.visibility,
@@ -188,12 +237,15 @@ export function AlbumManager() {
               <span>Category</span>
               <select value={form.categoryId} onChange={(event) => setForm({ ...form, categoryId: event.target.value })}>
                 <option value="">Uncategorized</option>
-                {categories.map((category) => (
+                {categoryOptions.map((category) => (
                   <option value={category.id} key={category.id}>
-                    {category.name}
+                    {category.name}{category.isPreset ? " (quick option)" : ""}
                   </option>
                 ))}
               </select>
+              <small className="field-help">
+                Quick options save the category name immediately. Add them under Categories to manage visibility and permissions.
+              </small>
             </label>
             <label className="stacked-field">
               <span>Month</span>

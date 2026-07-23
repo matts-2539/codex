@@ -1,10 +1,19 @@
-import { Search, SlidersHorizontal } from "lucide-react";
+import { CalendarDays, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { listenAlbums, listenVisibleCategories } from "../services/galleryService";
 import type { Album, Category } from "../types";
 import { AlbumCard } from "./AlbumCard";
+import { CategoryFilterChips, type CategoryChip } from "./CategoryFilterChips";
 import { EmptyState } from "./EmptyState";
 import { LoadingState } from "./LoadingState";
+
+function normalizeCategory(value: string) {
+  return value.trim().toLowerCase();
+}
+
+function categoryChipKey(label: string) {
+  return `name:${normalizeCategory(label)}`;
+}
 
 export function GallerySection({
   kicker,
@@ -25,9 +34,10 @@ export function GallerySection({
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [categoryWarning, setCategoryWarning] = useState("");
   const [search, setSearch] = useState("");
   const [monthYear, setMonthYear] = useState("");
-  const [categoryId, setCategoryId] = useState("");
+  const [categoryKey, setCategoryKey] = useState("");
 
   useEffect(() => {
     const stopAlbums = listenAlbums(
@@ -40,30 +50,66 @@ export function GallerySection({
         setLoading(false);
       },
     );
-    const stopCategories = listenVisibleCategories(setCategories, () => setError("Categories could not be loaded."));
+    const stopCategories = listenVisibleCategories(
+      (items) => {
+        setCategories(items);
+        setCategoryWarning("");
+      },
+      (nextError) => {
+        console.warn("Visible categories could not be loaded; using album metadata fallback.", nextError);
+        setCategories([]);
+        setCategoryWarning("Category filters are using album metadata until Firestore categories are available.");
+      },
+    );
     return () => {
       stopAlbums();
       stopCategories();
     };
   }, []);
 
+  const categoryChips = useMemo<CategoryChip[]>(() => {
+    const chips = new Map<string, CategoryChip>();
+
+    categories.forEach((category) => {
+      const key = category.id ? `id:${category.id}` : categoryChipKey(category.name);
+      const normalizedNameKey = categoryChipKey(category.name);
+      chips.delete(normalizedNameKey);
+      chips.set(key, { key, label: category.name });
+    });
+
+    albums.forEach((album) => {
+      const label = album.categoryName || "Uncategorized";
+      const key = categoryChipKey(label);
+      if ((!album.categoryId || categoryWarning) && !chips.has(key)) chips.set(key, { key, label });
+    });
+
+    return [...chips.values()];
+  }, [albums, categories, categoryWarning]);
+
   const filtered = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
     return albums.filter((album) => {
       const matchesSearch = !normalizedSearch || album.title.toLowerCase().includes(normalizedSearch);
-      const matchesCategory = !categoryId || album.categoryId === categoryId;
+      const categoryName = normalizeCategory(album.categoryName || "Uncategorized");
+      const matchesCategory =
+        !categoryKey ||
+        (categoryKey.startsWith("id:") && album.categoryId === categoryKey.replace("id:", "")) ||
+        (categoryKey.startsWith("name:") && categoryName === categoryKey.replace("name:", ""));
       const matchesDate =
         !monthYear ||
         `${album.year}-${String(album.month).padStart(2, "0")}` === monthYear;
       return matchesSearch && matchesCategory && matchesDate;
     });
-  }, [albums, categoryId, monthYear, search]);
+  }, [albums, categoryKey, monthYear, search]);
 
   return (
     <section className="gallery-section" id="gallery">
       <div className="section-heading">
-        <p className="section-kicker">{kicker}</p>
-        <h2>{title}</h2>
+        <div>
+          <p className="section-kicker">{kicker}</p>
+          <h2>{title}</h2>
+        </div>
+        <p>Search public galleries, client albums, event collections, and protected folders from one place.</p>
       </div>
       <div className="filter-bar" aria-label="Album filters">
         <label className="field search-field">
@@ -76,20 +122,17 @@ export function GallerySection({
           />
         </label>
         <label className="field">
-          <SlidersHorizontal size={17} />
-          <select value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>
-            <option value="">{allCategoriesLabel}</option>
-            {categories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
+          <CalendarDays size={17} />
           <input type="month" value={monthYear} onChange={(event) => setMonthYear(event.target.value)} />
         </label>
       </div>
+      <CategoryFilterChips
+        chips={categoryChips}
+        selectedKey={categoryKey}
+        allLabel={allCategoriesLabel}
+        onChange={setCategoryKey}
+      />
+      {categoryWarning ? <p className="notice filter-notice">{categoryWarning}</p> : null}
       {error ? <p className="error-text">{error}</p> : null}
       {loading ? <LoadingState label="Loading albums" /> : null}
       {!loading && filtered.length === 0 ? (

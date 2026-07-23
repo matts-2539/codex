@@ -66,24 +66,46 @@ export interface HomepageCycleImage {
   createdAt?: Timestamp;
 }
 
+export interface HomepageFeatureImage {
+  id: string;
+  storagePath: string;
+  filename: string;
+  active: boolean;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
 export interface HomeContent {
   siteName: string;
   introNavLabel: string;
-  photoLogNavLabel: string;
   galleryNavLabel: string;
   loginLabel: string;
   heroKicker: string;
   heroTitle: string;
+  heroTitleSizeDesktop: string;
+  heroTitleSizeMobile: string;
   heroIntro: string;
   heroButtonLabel: string;
-  photoLogLabel: string;
-  photoLogCaption: string;
+  heroImageAlt: string;
+  highlightsButtonLabel: string;
+  highlightsKicker: string;
+  highlightsTitle: string;
+  highlightsIntro: string;
   galleryKicker: string;
   galleryTitle: string;
   albumSearchPlaceholder: string;
   allCategoriesLabel: string;
   noAlbumsTitle: string;
   noAlbumsBody: string;
+  aboutKicker: string;
+  aboutTitle: string;
+  aboutTitleSizeDesktop: string;
+  aboutTitleSizeMobile: string;
+  aboutBody: string;
+  instagramLabel: string;
+  emailLabel: string;
+  bookingLabel: string;
+  footerNote: string;
 }
 
 export interface PasscodeSummary {

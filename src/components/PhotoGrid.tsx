@@ -173,7 +173,7 @@ export function PhotoGrid({
   }
 
   if (photos.length === 0) {
-    return <EmptyState title="No photos yet" body="This album is ready for uploads from the dashboard." />;
+    return <EmptyState title="No photos have been added to this album yet." body="Check back soon or add photos from the dashboard." />;
   }
 
   return (
@@ -219,6 +219,7 @@ export function PhotoGrid({
                   src={item.previewUrl}
                   alt={item.originalFilename}
                   loading="lazy"
+                  decoding="async"
                   onContextMenu={(event) => event.preventDefault()}
                 />
               </button>
@@ -271,6 +272,7 @@ export function PhotoGrid({
             <img
               src={viewer.url}
               alt={viewer.photo.originalFilename}
+              decoding="async"
               onContextMenu={(event) => event.preventDefault()}
             />
             {viewer.error ? <p className="error-text">{viewer.error}</p> : null}

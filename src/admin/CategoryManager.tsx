@@ -1,6 +1,7 @@
 import { Edit3, Eye, EyeOff, Plus, Save, Trash2 } from "lucide-react";
 import { FormEvent, useEffect, useState } from "react";
 import { ConfirmModal } from "../components/ConfirmModal";
+import { PUBLIC_CATEGORY_PRESETS } from "../constants";
 import {
   createCategory,
   deleteCategory,
@@ -16,6 +17,7 @@ export function CategoryManager() {
   const [visible, setVisible] = useState(true);
   const [deleteTarget, setDeleteTarget] = useState<Category | null>(null);
   const [busy, setBusy] = useState(false);
+  const [presetBusy, setPresetBusy] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -68,6 +70,34 @@ export function CategoryManager() {
     }
   }
 
+  async function createMissingPresetCategories() {
+    const savedNames = new Set(categories.map((category) => category.name.trim().toLowerCase()));
+    const missing = PUBLIC_CATEGORY_PRESETS.filter((label) => !savedNames.has(label.toLowerCase()));
+    if (missing.length === 0) return;
+
+    setPresetBusy(true);
+    setError("");
+    try {
+      await Promise.all(
+        missing.map((label) =>
+          createCategory({
+            name: label,
+            visibleInDropdown: true,
+          }),
+        ),
+      );
+    } catch (nextError) {
+      console.warn(nextError);
+      setError("Preset categories could not be created.");
+    } finally {
+      setPresetBusy(false);
+    }
+  }
+
+  const missingPresetCount = PUBLIC_CATEGORY_PRESETS.filter(
+    (label) => !categories.some((category) => category.name.trim().toLowerCase() === label.toLowerCase()),
+  ).length;
+
   return (
     <div className="admin-panel two-column-admin">
       <section>
@@ -79,6 +109,23 @@ export function CategoryManager() {
           <button className="button ghost" type="button" onClick={reset}>
             <Plus size={16} />
             New
+          </button>
+        </div>
+        <div className="admin-callout">
+          <p>
+            Add the public preset categories so the filters visitors see are also real album categories you can manage.
+          </p>
+          <button
+            className="button"
+            type="button"
+            disabled={presetBusy || missingPresetCount === 0}
+            onClick={() => void createMissingPresetCategories()}
+          >
+            {presetBusy
+              ? "Creating..."
+              : missingPresetCount === 0
+                ? "Preset categories added"
+                : `Add ${missingPresetCount} preset categories`}
           </button>
         </div>
         <form className="admin-form" onSubmit={submit}>

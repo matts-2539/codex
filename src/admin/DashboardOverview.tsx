@@ -54,7 +54,7 @@ export function DashboardOverview() {
         <article className="stat-card">
           <Images size={22} />
           <strong>{homeImages.filter((item) => item.active).length}</strong>
-          <span>Home cycle</span>
+          <span>Highlights</span>
         </article>
         <article className="stat-card">
           <Users size={22} />

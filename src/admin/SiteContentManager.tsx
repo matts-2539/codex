@@ -76,31 +76,90 @@ export function SiteContentManager() {
             <span>Main heading</span>
             <textarea value={form.heroTitle} onChange={(event) => setField("heroTitle", event.target.value)} required />
           </label>
+          <div className="form-grid">
+            <label className="stacked-field">
+              <span>Desktop heading size</span>
+              <input
+                type="number"
+                min="3"
+                max="8.5"
+                step="0.1"
+                value={form.heroTitleSizeDesktop}
+                onChange={(event) => setField("heroTitleSizeDesktop", event.target.value)}
+                required
+              />
+            </label>
+            <label className="stacked-field">
+              <span>Mobile heading size</span>
+              <input
+                type="number"
+                min="2"
+                max="5.5"
+                step="0.1"
+                value={form.heroTitleSizeMobile}
+                onChange={(event) => setField("heroTitleSizeMobile", event.target.value)}
+                required
+              />
+            </label>
+          </div>
+          <p className="field-help">Use smaller numbers if a long headline is getting clipped.</p>
           <label className="stacked-field">
             <span>Introduction</span>
             <textarea value={form.heroIntro} onChange={(event) => setField("heroIntro", event.target.value)} required />
           </label>
+          <div className="form-grid">
+            <label className="stacked-field">
+              <span>Gallery button</span>
+              <input
+                value={form.heroButtonLabel}
+                onChange={(event) => setField("heroButtonLabel", event.target.value)}
+                required
+              />
+            </label>
+            <label className="stacked-field">
+              <span>Highlights button</span>
+              <input
+                value={form.highlightsButtonLabel}
+                onChange={(event) => setField("highlightsButtonLabel", event.target.value)}
+                required
+              />
+            </label>
+          </div>
           <label className="stacked-field">
-            <span>Gallery button</span>
+            <span>Signature image description</span>
             <input
-              value={form.heroButtonLabel}
-              onChange={(event) => setField("heroButtonLabel", event.target.value)}
+              value={form.heroImageAlt}
+              onChange={(event) => setField("heroImageAlt", event.target.value)}
               required
             />
           </label>
         </section>
 
         <section className="content-editor-section">
-          <h2>Photo Log</h2>
+          <h2>Highlights Section</h2>
+          <div className="form-grid">
+            <label className="stacked-field">
+              <span>Small heading</span>
+              <input
+                value={form.highlightsKicker}
+                onChange={(event) => setField("highlightsKicker", event.target.value)}
+                required
+              />
+            </label>
+            <label className="stacked-field">
+              <span>Main heading</span>
+              <input
+                value={form.highlightsTitle}
+                onChange={(event) => setField("highlightsTitle", event.target.value)}
+                required
+              />
+            </label>
+          </div>
           <label className="stacked-field">
-            <span>Section name</span>
-            <input value={form.photoLogLabel} onChange={(event) => setField("photoLogLabel", event.target.value)} required />
-          </label>
-          <label className="stacked-field">
-            <span>Caption</span>
+            <span>Introduction</span>
             <textarea
-              value={form.photoLogCaption}
-              onChange={(event) => setField("photoLogCaption", event.target.value)}
+              value={form.highlightsIntro}
+              onChange={(event) => setField("highlightsIntro", event.target.value)}
               required
             />
           </label>
@@ -150,6 +209,89 @@ export function SiteContentManager() {
               <input
                 value={form.noAlbumsBody}
                 onChange={(event) => setField("noAlbumsBody", event.target.value)}
+                required
+              />
+            </label>
+          </div>
+        </section>
+
+        <section className="content-editor-section">
+          <h2>About & Contact</h2>
+          <div className="form-grid">
+            <label className="stacked-field">
+              <span>Small heading</span>
+              <input
+                value={form.aboutKicker}
+                onChange={(event) => setField("aboutKicker", event.target.value)}
+                required
+              />
+            </label>
+            <label className="stacked-field">
+              <span>Main heading</span>
+              <input
+                value={form.aboutTitle}
+                onChange={(event) => setField("aboutTitle", event.target.value)}
+                required
+              />
+            </label>
+          </div>
+          <div className="form-grid">
+            <label className="stacked-field">
+              <span>Desktop heading size</span>
+              <input
+                type="number"
+                min="1.8"
+                max="5.5"
+                step="0.1"
+                value={form.aboutTitleSizeDesktop}
+                onChange={(event) => setField("aboutTitleSizeDesktop", event.target.value)}
+                required
+              />
+            </label>
+            <label className="stacked-field">
+              <span>Mobile heading size</span>
+              <input
+                type="number"
+                min="1.6"
+                max="4"
+                step="0.1"
+                value={form.aboutTitleSizeMobile}
+                onChange={(event) => setField("aboutTitleSizeMobile", event.target.value)}
+                required
+              />
+            </label>
+          </div>
+          <p className="field-help">Use smaller numbers if the About heading feels too large.</p>
+          <label className="stacked-field">
+            <span>Bio</span>
+            <textarea value={form.aboutBody} onChange={(event) => setField("aboutBody", event.target.value)} required />
+          </label>
+          <div className="form-grid">
+            <label className="stacked-field">
+              <span>Instagram placeholder</span>
+              <input
+                value={form.instagramLabel}
+                onChange={(event) => setField("instagramLabel", event.target.value)}
+                required
+              />
+            </label>
+            <label className="stacked-field">
+              <span>Email placeholder</span>
+              <input value={form.emailLabel} onChange={(event) => setField("emailLabel", event.target.value)} required />
+            </label>
+            <label className="stacked-field">
+              <span>Booking placeholder</span>
+              <input
+                value={form.bookingLabel}
+                onChange={(event) => setField("bookingLabel", event.target.value)}
+                required
+              />
+            </label>
+            <label className="stacked-field">
+              <span>Footer note</span>
+              <input
+                value={form.footerNote}
+                onChange={(event) => setField("footerNote", event.target.value)}
                 required
               />
             </label>

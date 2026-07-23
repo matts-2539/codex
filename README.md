@@ -1,4 +1,4 @@
-# Cinematic Firebase Photo Gallery
+# Stock Photo Gallery
 
 A deployable React + Firebase photography gallery with public albums, locked albums, owner-created user accounts, admin content management, passcode access, full-resolution downloads, and short-lived private download URLs.
 
@@ -127,6 +127,8 @@ Storage files are not globally public by default.
 Public-safe files:
 
 - `homepageCycle/{imageId}/...` is readable only when `homepageCycleImages/{imageId}.active == true`.
+- The signature image path is readable only when it exactly matches the active
+  `homepageFeatureImages/primary.storagePath` value.
 - `albums/{albumId}/covers/...` is readable only when the album has `showCoverPublicly == true`.
 - Public album previews are readable by anyone.
 - Public album originals are readable by anyone only when the album has `downloadsEnabled == true` and the photo has `downloadEnabled == true`.
@@ -223,12 +225,35 @@ homepageCycleImages/{imageId}
   order
   active
   createdAt
+
+homepageFeatureImages/primary
+  storagePath
+  filename
+  active
+  createdAt
+  updatedAt
+
+siteContent/home
+  siteName
+  heroKicker
+  heroTitle
+  heroIntro
+  heroButtonLabel
+  heroImageAlt
+  highlightsButtonLabel
+  highlightsKicker
+  highlightsTitle
+  highlightsIntro
+  galleryKicker
+  galleryTitle
+  ...
 ```
 
 ## Storage Layout
 
 ```txt
 homepageCycle/{imageId}/{filename}.jpg
+homepageFeature/primary/{filename}.jpg
 albums/{albumId}/covers/{filename}.jpg
 albums/{albumId}/photos/{photoId}/previews/{filename}.jpg
 albums/{albumId}/photos/{photoId}/originals/{filename}
@@ -282,16 +307,40 @@ The dashboard includes:
 - Set album visibility, category, month/year, description, cover policy, and downloads.
 - Batch upload photos to albums.
 - Set a photo preview as the public-safe album cover.
-- Manage homepage cycling images.
+- Manage the homepage signature image and masonry highlight images.
 - Create/edit/hide/show/delete categories.
 - Add/pause/delete album passcodes.
 - Create owner-managed Firebase Auth users.
 - Assign roles and permissions.
 - Delete albums/photos/users with confirmation modals.
 
+## Homepage Variations with GitHub
+
+Keep `main` as the live design and create one branch for each homepage variation:
+
+```bash
+git switch main
+git pull
+git switch -c homepage/minimal
+```
+
+After making and reviewing that variation:
+
+```bash
+npm run build
+firebase hosting:channel:deploy homepage-minimal
+git add .
+git commit -m "Create minimal homepage variation"
+git push -u origin homepage/minimal
+```
+
+Firebase returns a temporary preview URL. Preview URLs are public to anyone who has the link and use the real Firebase
+backend, while the existing Auth, Firestore, and Storage rules still protect private gallery data. Repeat this flow with
+names such as `homepage/editorial` or `homepage/full-bleed`, then merge only the chosen branch into `main`.
+
 ## Notes Before Production
 
-- Replace placeholder site name and homepage intro text in `src/constants.ts` and `src/pages/HomePage.tsx`.
-- Use public-safe images for homepage cycle and album covers.
+- Update the site name and homepage copy from the dashboard's Website Text section.
+- Use public-safe images for homepage highlights, the signature image, and album covers.
 - Keep `functions/.env` out of source control if it contains real production values.
 - Review Firebase billing and Function limits before hosting very large galleries.

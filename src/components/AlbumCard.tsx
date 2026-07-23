@@ -1,4 +1,4 @@
-import { Download, Lock, Unlock } from "lucide-react";
+import { ArrowUpRight, Images, Lock, Unlock } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { getPublicUrl } from "../services/storageService";
@@ -31,7 +31,11 @@ export function AlbumCard({ album }: { album: Album }) {
   return (
     <Link className="album-card" to={`/album/${album.id}`} aria-label={`Open ${album.title}`}>
       <div className="album-cover">
-        {coverUrl ? <img src={coverUrl} alt="" loading="lazy" /> : <div className="cover-placeholder" />}
+        {coverUrl ? (
+          <img src={coverUrl} alt={`${album.title} cover`} loading="lazy" decoding="async" />
+        ) : (
+          <div className="cover-placeholder" />
+        )}
         <span className={`album-status ${album.visibility}`}>
           {album.visibility === "locked" ? <Lock size={14} /> : <Unlock size={14} />}
           {album.visibility === "locked" ? "Locked" : "Public"}
@@ -44,11 +48,15 @@ export function AlbumCard({ album }: { album: Album }) {
         </div>
         <div className="album-meta">
           <span>{formatMonthYear(album.month, album.year)}</span>
-          <span className={album.downloadsEnabled ? "download-ok" : "download-off"}>
-            <Download size={14} />
-            {album.downloadsEnabled ? "Downloads" : "Viewing only"}
+          <span>
+            <Images size={14} />
+            {album.photoCount || 0} photos
           </span>
         </div>
+        <span className="album-card-cta">
+          View Album
+          <ArrowUpRight size={16} />
+        </span>
       </div>
     </Link>
   );

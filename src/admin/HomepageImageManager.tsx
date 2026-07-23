@@ -2,13 +2,16 @@ import { ImagePlus, Trash2, UploadCloud } from "lucide-react";
 import { ChangeEvent, useEffect, useState } from "react";
 import { ConfirmModal } from "../components/ConfirmModal";
 import {
+  deleteHomepageFeatureImageDoc,
   deleteHomepageCycleImageDoc,
   listenAllHomepageCycleImages,
+  listenHomepageFeatureImage,
   updateHomepageCycleImage,
   upsertHomepageCycleImage,
+  upsertHomepageFeatureImage,
 } from "../services/galleryService";
 import { deleteStoragePath, getPublicUrl, uploadFile } from "../services/storageService";
-import type { HomepageCycleImage } from "../types";
+import type { HomepageCycleImage, HomepageFeatureImage } from "../types";
 import { runWithConcurrency } from "../utils/async";
 import { sanitizeFilename } from "../utils/format";
 import { createImagePreview } from "../utils/images";
@@ -19,11 +22,34 @@ interface ImageRow extends HomepageCycleImage {
   url?: string;
 }
 
-export function HomepageCycleManager() {
+interface FeatureRow extends HomepageFeatureImage {
+  url?: string;
+}
+
+export function HomepageImageManager() {
   const [images, setImages] = useState<ImageRow[]>([]);
+  const [featureImage, setFeatureImage] = useState<FeatureRow | null>(null);
   const [busy, setBusy] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ImageRow | null>(null);
+  const [deleteFeatureOpen, setDeleteFeatureOpen] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    return listenHomepageFeatureImage(
+      async (image) => {
+        if (!image) {
+          setFeatureImage(null);
+          return;
+        }
+        try {
+          setFeatureImage({ ...image, url: await getPublicUrl(image.storagePath) });
+        } catch {
+          setFeatureImage(image);
+        }
+      },
+      () => setError("The signature image could not be loaded."),
+    );
+  }, []);
 
   useEffect(() => {
     return listenAllHomepageCycleImages(
@@ -42,6 +68,39 @@ export function HomepageCycleManager() {
       () => setError("Homepage images could not be loaded."),
     );
   }, []);
+
+  async function handleFeatureFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file?.type.startsWith("image/")) return;
+
+    setBusy(true);
+    setError("");
+    const previousPath = featureImage?.storagePath;
+    const safeName = sanitizeFilename(file.name);
+    const storagePath = `homepageFeature/primary/${Date.now()}-${safeName}.jpg`;
+
+    try {
+      const preview = await createImagePreview(file, 2800, 0.9);
+      await uploadFile(storagePath, preview.blob, "image/jpeg");
+      await upsertHomepageFeatureImage({
+        storagePath,
+        filename: file.name,
+        active: true,
+      });
+      if (previousPath && previousPath !== storagePath) {
+        await deleteStoragePath(previousPath).catch((cleanupError) => {
+          console.warn("Previous signature image cleanup failed", cleanupError);
+        });
+      }
+    } catch (nextError) {
+      console.warn(nextError);
+      await deleteStoragePath(storagePath).catch(() => null);
+      setError("The signature image could not be uploaded.");
+    } finally {
+      setBusy(false);
+      event.target.value = "";
+    }
+  }
 
   async function handleFiles(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files || []).filter((file) => file.type.startsWith("image/"));
@@ -99,12 +158,71 @@ export function HomepageCycleManager() {
     }
   }
 
+  async function deleteFeatureImage() {
+    if (!featureImage) return;
+    setBusy(true);
+    setError("");
+    try {
+      const storagePath = featureImage.storagePath;
+      await deleteHomepageFeatureImageDoc();
+      await deleteStoragePath(storagePath);
+      setFeatureImage(null);
+      setDeleteFeatureOpen(false);
+    } catch (nextError) {
+      console.warn(nextError);
+      setError("The signature image could not be deleted.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="admin-panel">
       <div className="admin-header-row">
         <div>
           <p className="section-kicker">Homepage</p>
-          <h1>Photo Log Cycle</h1>
+          <h1>Homepage Images</h1>
+        </div>
+      </div>
+      {error ? <p className="error-text">{error}</p> : null}
+
+      <section className="nested-panel homepage-feature-admin">
+        <div className="panel-title-row">
+          <div>
+            <h2>Signature Image</h2>
+            <p className="muted-text">This single photograph appears beside your introduction on the opening screen.</p>
+          </div>
+          <label className="file-button">
+            <UploadCloud size={18} />
+            <span>{featureImage ? "Replace image" : "Upload image"}</span>
+            <input type="file" accept="image/*" onChange={handleFeatureFile} disabled={busy} />
+          </label>
+        </div>
+        <div className="homepage-feature-preview">
+          {featureImage?.url ? (
+            <img src={featureImage.url} alt={featureImage.filename} />
+          ) : (
+            <div className="cover-placeholder">
+              <ImagePlus size={24} />
+            </div>
+          )}
+          <div>
+            <strong>{featureImage?.filename || "No signature image uploaded"}</strong>
+            {featureImage ? (
+              <button className="button danger" type="button" onClick={() => setDeleteFeatureOpen(true)}>
+                <Trash2 size={16} />
+                Delete image
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </section>
+
+      <div className="admin-header-row homepage-highlights-heading">
+        <div>
+          <p className="section-kicker">Selected Work</p>
+          <h2>Highlights Masonry</h2>
+          <p className="muted-text">Active images appear in the highlights section below the opening screen.</p>
         </div>
         <label className="file-button">
           <UploadCloud size={18} />
@@ -112,7 +230,6 @@ export function HomepageCycleManager() {
           <input type="file" accept="image/*" multiple onChange={handleFiles} disabled={busy} />
         </label>
       </div>
-      {error ? <p className="error-text">{error}</p> : null}
       <div className="cycle-admin-grid">
         {images.map((image) => (
           <article className="cycle-admin-card" key={image.id}>
@@ -146,14 +263,23 @@ export function HomepageCycleManager() {
       {images.length === 0 ? (
         <div className="state empty-state">
           <ImagePlus size={22} />
-          <h3>No homepage images yet</h3>
-          <p>Upload public-safe images for the rotating homepage photo log.</p>
+          <h3>No highlight images yet</h3>
+          <p>Upload public-safe images for the homepage masonry showcase.</p>
         </div>
       ) : null}
       <ConfirmModal
+        open={deleteFeatureOpen}
+        title="Delete signature image?"
+        body="This removes the photograph from the opening screen and deletes its Storage file."
+        confirmLabel="Delete image"
+        busy={busy}
+        onCancel={() => setDeleteFeatureOpen(false)}
+        onConfirm={deleteFeatureImage}
+      />
+      <ConfirmModal
         open={Boolean(deleteTarget)}
-        title="Delete homepage image?"
-        body="This removes the image from the homepage cycle and deletes its Storage file."
+        title="Delete highlight image?"
+        body="This removes the image from the highlights masonry and deletes its Storage file."
         confirmLabel="Delete image"
         busy={busy}
         onCancel={() => setDeleteTarget(null)}

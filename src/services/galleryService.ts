@@ -20,11 +20,26 @@ import {
 } from "firebase/firestore";
 import { db } from "../config/firebase";
 import { DEFAULT_HOME_CONTENT } from "../constants";
-import type { Album, Category, GalleryUser, HomeContent, HomepageCycleImage, PasscodeSummary, Photo } from "../types";
+import type {
+  Album,
+  Category,
+  GalleryUser,
+  HomeContent,
+  HomepageCycleImage,
+  HomepageFeatureImage,
+  PasscodeSummary,
+  Photo,
+} from "../types";
 import { slugify } from "../utils/format";
 
 function mapDoc<T extends { id: string }>(snapshot: QueryDocumentSnapshot<DocumentData>) {
   return { id: snapshot.id, ...snapshot.data() } as T;
+}
+
+function normalizeTextSize(value: unknown, fallback: string, min: number, max: number) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return fallback;
+  return String(Math.min(max, Math.max(min, parsed)));
 }
 
 export function listenAlbums(callback: (albums: Album[]) => void, onError?: (error: Error) => void): Unsubscribe {
@@ -40,8 +55,13 @@ export function listenVisibleCategories(
   onError?: (error: Error) => void,
 ): Unsubscribe {
   return onSnapshot(
-    query(collection(db, "categories"), where("visibleInDropdown", "==", true), orderBy("name", "asc")),
-    (snapshot) => callback(snapshot.docs.map((item) => mapDoc<Category>(item))),
+    query(collection(db, "categories"), where("visibleInDropdown", "==", true)),
+    (snapshot) =>
+      callback(
+        snapshot.docs
+          .map((item) => mapDoc<Category>(item))
+          .sort((left, right) => left.name.localeCompare(right.name)),
+      ),
     onError,
   );
 }
@@ -81,6 +101,19 @@ export function listenAllHomepageCycleImages(
   );
 }
 
+export function listenHomepageFeatureImage(
+  callback: (image: HomepageFeatureImage | null) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  return onSnapshot(
+    doc(db, "homepageFeatureImages", "primary"),
+    (snapshot) => {
+      callback(snapshot.exists() ? ({ id: snapshot.id, ...snapshot.data() } as HomepageFeatureImage) : null);
+    },
+    onError,
+  );
+}
+
 export function listenHomeContent(
   callback: (content: HomeContent) => void,
   onError?: (error: Error) => void,
@@ -89,7 +122,61 @@ export function listenHomeContent(
     doc(db, "siteContent", "home"),
     (snapshot) => {
       const saved = snapshot.exists() ? snapshot.data() : {};
-      callback({ ...DEFAULT_HOME_CONTENT, ...saved } as HomeContent);
+      const content = { ...DEFAULT_HOME_CONTENT, ...saved } as HomeContent;
+      if (
+        content.siteName === "Cinematic Photo Gallery" ||
+        content.siteName === "Cinematic Firebase Gallery" ||
+        content.siteName === "Cinematic Firebase Photo Gallery" ||
+        content.siteName === "Stock Photo Gallery"
+      ) {
+        content.siteName = "Matthew Stock";
+      }
+      if (
+        content.heroTitle === "Quiet frames, live moments, full-resolution galleries." ||
+        content.heroTitle === "Photo Portfolio" ||
+        content.heroTitle.toLowerCase().includes("testing")
+      ) {
+        content.heroTitle = DEFAULT_HOME_CONTENT.heroTitle;
+      }
+      if (
+        content.heroIntro.startsWith("Replace this intro") ||
+        content.heroIntro.toLowerCase().includes("testing")
+      ) {
+        content.heroIntro = DEFAULT_HOME_CONTENT.heroIntro;
+      }
+      content.heroTitleSizeDesktop = normalizeTextSize(
+        content.heroTitleSizeDesktop,
+        DEFAULT_HOME_CONTENT.heroTitleSizeDesktop,
+        3,
+        8.5,
+      );
+      content.heroTitleSizeMobile = normalizeTextSize(
+        content.heroTitleSizeMobile,
+        DEFAULT_HOME_CONTENT.heroTitleSizeMobile,
+        2,
+        5.5,
+      );
+      content.aboutTitleSizeDesktop = normalizeTextSize(
+        content.aboutTitleSizeDesktop,
+        DEFAULT_HOME_CONTENT.aboutTitleSizeDesktop,
+        1.8,
+        5.5,
+      );
+      content.aboutTitleSizeMobile = normalizeTextSize(
+        content.aboutTitleSizeMobile,
+        DEFAULT_HOME_CONTENT.aboutTitleSizeMobile,
+        1.6,
+        4,
+      );
+      if (!saved.highlightsTitle && typeof saved.photoLogLabel === "string") {
+        content.highlightsTitle = saved.photoLogLabel === "Photo Log" ? "Highlights" : saved.photoLogLabel;
+      }
+      if (!saved.highlightsIntro && typeof saved.photoLogCaption === "string") {
+        content.highlightsIntro = saved.photoLogCaption.includes("rotating")
+          ? "A closer look at the moments, movement, and details that shape my work as a photographer."
+          : saved.photoLogCaption;
+      }
+      callback(content);
     },
     onError,
   );
@@ -240,6 +327,18 @@ export async function updateHomepageCycleImage(imageId: string, input: Partial<P
 
 export async function deleteHomepageCycleImageDoc(imageId: string) {
   await deleteDoc(doc(db, "homepageCycleImages", imageId));
+}
+
+export async function upsertHomepageFeatureImage(image: Omit<HomepageFeatureImage, "id" | "createdAt" | "updatedAt">) {
+  await setDoc(doc(db, "homepageFeatureImages", "primary"), {
+    ...image,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export async function deleteHomepageFeatureImageDoc() {
+  await deleteDoc(doc(db, "homepageFeatureImages", "primary"));
 }
 
 export function makeQueryConstraints(...items: Array<QueryConstraint | false | null | undefined>) {
