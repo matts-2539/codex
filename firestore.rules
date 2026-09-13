@@ -10,121 +10,400 @@ service cloud.firestore {
       return /databases/$(database)/documents/users/$(uid);
     }
 
-    function hasUserDoc() {
-      return signedIn() && exists(userPath(request.auth.uid));
+    function isNotDeleted(data) {
+      return !data.keys().hasAny(["deletedAt"]) || data.deletedAt == null;
     }
 
-    function currentUser() {
-      return get(userPath(request.auth.uid));
-    }
-
-    function isOwner() {
-      return hasUserDoc() && currentUser().data.role == "owner";
-    }
-
-    function isAdmin() {
-      return hasUserDoc() && currentUser().data.role in ["owner", "admin"];
-    }
-
-    function isSeedOwner(uid) {
+    function hasUserProfile() {
       return signedIn() &&
-        uid == request.auth.uid &&
-        request.auth.token.email == "matthewstock08@icloud.com";
+        exists(userPath(request.auth.uid)) &&
+        isNotDeleted(get(userPath(request.auth.uid)).data) &&
+        (
+          !get(userPath(request.auth.uid)).data.keys().hasAny(["active"]) ||
+          get(userPath(request.auth.uid)).data.active == true
+        ) &&
+        (
+          !get(userPath(request.auth.uid)).data.keys().hasAny(["disabled"]) ||
+          get(userPath(request.auth.uid)).data.disabled == false
+        );
     }
 
-    function validOwnerProfile(uid) {
-      return isSeedOwner(uid) &&
-        request.resource.data.keys().hasOnly([
-          "email",
-          "displayName",
-          "role",
-          "allAccess",
-          "allowedAlbumIds",
-          "allowedCategoryIds",
+    function optionalString(data, field) {
+      return data.get(field, "") is string;
+    }
+
+    function optionalInt(data, field) {
+      return data.get(field, 0) is int;
+    }
+
+    function optionalBool(data, field) {
+      return data.get(field, false) is bool;
+    }
+
+    function optionalTimestamp(data, field) {
+      return data.get(field, null) == null ||
+        data.get(field, null) is timestamp;
+    }
+
+    function optionalMediaId(data, field) {
+      return data.get(field, "") is string &&
+        data.get(field, "").matches("^[A-Za-z0-9_-]{0,128}$");
+    }
+
+    function optionalFocalPoint(data) {
+      let focalPoint = data.get("focalPoint", null);
+      return focalPoint == null ||
+        (
+          focalPoint is map &&
+          focalPoint.keys().hasAll(["x", "y"]) &&
+          focalPoint.keys().hasOnly(["x", "y"]) &&
+          focalPoint.x is number &&
+          focalPoint.y is number
+        );
+    }
+
+    // Firestore reads cannot redact fields. Anonymous album reads therefore
+    // require a complete, path-free v2 public projection.
+    function isPublicSafeAlbum(data) {
+      return data.keys().hasAll([
+          "schemaVersion",
+          "title",
+          "slug",
+          "visibility",
+          "downloadsEnabled",
+          "showCoverPublicly",
+          "photoCount"
+        ]) &&
+        data.keys().hasOnly([
+          "schemaVersion",
+          "title",
+          "slug",
+          "description",
+          "categoryId",
+          "categoryName",
+          "month",
+          "year",
+          "visibility",
+          "downloadsEnabled",
+          "viewOriginalEnabled",
+          "showCoverPublicly",
+          "coverMediaId",
+          "photoCount",
+          "seoTitle",
+          "seoDescription",
           "createdAt",
           "updatedAt",
-          "lastLoginAt"
+          "deletedAt"
         ]) &&
-        request.resource.data.email == "matthewstock08@icloud.com" &&
-        request.resource.data.role == "owner" &&
-        request.resource.data.allAccess == true &&
-        request.resource.data.allowedAlbumIds == [] &&
-        request.resource.data.allowedCategoryIds == [];
+        data.schemaVersion == 2 &&
+        data.title is string &&
+        data.slug is string &&
+        data.visibility in ["public", "locked"] &&
+        data.downloadsEnabled is bool &&
+        data.showCoverPublicly is bool &&
+        data.photoCount is int &&
+        data.photoCount >= 0 &&
+        optionalString(data, "description") &&
+        optionalString(data, "categoryId") &&
+        optionalString(data, "categoryName") &&
+        optionalInt(data, "month") &&
+        optionalInt(data, "year") &&
+        optionalBool(data, "viewOriginalEnabled") &&
+        optionalMediaId(data, "coverMediaId") &&
+        optionalString(data, "seoTitle") &&
+        optionalString(data, "seoDescription") &&
+        optionalTimestamp(data, "createdAt") &&
+        optionalTimestamp(data, "updatedAt") &&
+        isNotDeleted(data);
     }
 
-    function albumPath(albumId) {
-      return /databases/$(database)/documents/albums/$(albumId);
+    function isPublicSafeCategory(data) {
+      return data.keys().hasAll([
+          "schemaVersion",
+          "name",
+          "slug",
+          "sortOrder",
+          "visibleInDropdown"
+        ]) &&
+        data.keys().hasOnly([
+          "schemaVersion",
+          "name",
+          "slug",
+          "sortOrder",
+          "visibleInDropdown",
+          "createdAt",
+          "updatedAt",
+          "deletedAt"
+        ]) &&
+        data.schemaVersion == 2 &&
+        data.name is string &&
+        data.slug is string &&
+        data.sortOrder is int &&
+        data.visibleInDropdown == true &&
+        optionalTimestamp(data, "createdAt") &&
+        optionalTimestamp(data, "updatedAt") &&
+        isNotDeleted(data);
     }
 
-    function album(albumId) {
-      return get(albumPath(albumId));
+    function isPublicSafeHighlight(data) {
+      return data.keys().hasAll([
+          "schemaVersion",
+          "mediaId",
+          "order",
+          "active"
+        ]) &&
+        data.keys().hasOnly([
+          "schemaVersion",
+          "mediaId",
+          "title",
+          "displayName",
+          "alt",
+          "caption",
+          "width",
+          "height",
+          "focalPoint",
+          "order",
+          "active",
+          "createdAt",
+          "updatedAt",
+          "deletedAt"
+        ]) &&
+        data.schemaVersion == 2 &&
+        data.mediaId is string &&
+        data.mediaId.matches("^[A-Za-z0-9_-]{1,128}$") &&
+        data.order is int &&
+        data.active == true &&
+        optionalString(data, "title") &&
+        optionalString(data, "displayName") &&
+        optionalString(data, "alt") &&
+        optionalString(data, "caption") &&
+        optionalInt(data, "width") &&
+        optionalInt(data, "height") &&
+        optionalFocalPoint(data) &&
+        optionalTimestamp(data, "createdAt") &&
+        optionalTimestamp(data, "updatedAt") &&
+        isNotDeleted(data);
     }
 
-    function albumExists(albumId) {
-      return exists(albumPath(albumId));
+    function isPublicSafeFeature(data) {
+      return data.keys().hasAll([
+          "schemaVersion",
+          "mediaId",
+          "active"
+        ]) &&
+        data.keys().hasOnly([
+          "schemaVersion",
+          "mediaId",
+          "title",
+          "displayName",
+          "alt",
+          "caption",
+          "width",
+          "height",
+          "focalPoint",
+          "active",
+          "createdAt",
+          "updatedAt",
+          "deletedAt"
+        ]) &&
+        data.schemaVersion == 2 &&
+        data.mediaId is string &&
+        data.mediaId.matches("^[A-Za-z0-9_-]{1,128}$") &&
+        data.active == true &&
+        optionalString(data, "title") &&
+        optionalString(data, "displayName") &&
+        optionalString(data, "alt") &&
+        optionalString(data, "caption") &&
+        optionalInt(data, "width") &&
+        optionalInt(data, "height") &&
+        optionalFocalPoint(data) &&
+        optionalTimestamp(data, "createdAt") &&
+        optionalTimestamp(data, "updatedAt") &&
+        isNotDeleted(data);
     }
 
-    function albumIsPublic(albumId) {
-      return albumExists(albumId) && album(albumId).data.visibility == "public";
-    }
-
-    function hasAlbumAccess(albumId) {
-      return hasUserDoc() && albumExists(albumId) && (
-        currentUser().data.role in ["owner", "admin"] ||
-        (
-          currentUser().data.role == "trusted" &&
-          (
-            currentUser().data.allAccess == true ||
-            currentUser().data.allowedAlbumIds.hasAny([albumId]) ||
-            currentUser().data.allowedCategoryIds.hasAny([album(albumId).data.categoryId])
-          )
-        ) ||
-        (
-          currentUser().data.role == "limited" &&
-          currentUser().data.allowedAlbumIds.hasAny([albumId])
-        )
-      );
+    function isPublicSafeSiteContent(data) {
+      return data.keys().hasAll(["schemaVersion", "siteName"]) &&
+        data.keys().hasOnly([
+          "schemaVersion",
+          "siteName",
+          "introNavLabel",
+          "highlightsNavLabel",
+          "galleryNavLabel",
+          "aboutNavLabel",
+          "loginLabel",
+          "heroKicker",
+          "heroTitle",
+          "heroTitleSizeDesktop",
+          "heroTitleSizeMobile",
+          "heroIntro",
+          "heroButtonLabel",
+          "heroImageAlt",
+          "highlightsMode",
+          "highlightsButtonLabel",
+          "highlightsKicker",
+          "highlightsTitle",
+          "highlightsIntro",
+          "galleryKicker",
+          "galleryTitle",
+          "galleryIntro",
+          "albumSearchLabel",
+          "albumSearchPlaceholder",
+          "categoryFilterLabel",
+          "monthFilterLabel",
+          "allCategoriesLabel",
+          "noAlbumsTitle",
+          "noAlbumsBody",
+          "aboutKicker",
+          "aboutTitle",
+          "aboutTitleSizeDesktop",
+          "aboutTitleSizeMobile",
+          "aboutBody",
+          "instagramLabel",
+          "instagramUrl",
+          "emailLabel",
+          "emailUrl",
+          "bookingLabel",
+          "bookingUrl",
+          "footerNote",
+          "seoTitle",
+          "seoDescription",
+          "seoImageUrl",
+          "photoLogLabel",
+          "photoLogCaption",
+          "createdAt",
+          "updatedAt"
+        ]) &&
+        data.schemaVersion == 2 &&
+        data.siteName is string &&
+        optionalString(data, "introNavLabel") &&
+        optionalString(data, "highlightsNavLabel") &&
+        optionalString(data, "galleryNavLabel") &&
+        optionalString(data, "aboutNavLabel") &&
+        optionalString(data, "loginLabel") &&
+        optionalString(data, "heroKicker") &&
+        optionalString(data, "heroTitle") &&
+        optionalString(data, "heroTitleSizeDesktop") &&
+        optionalString(data, "heroTitleSizeMobile") &&
+        optionalString(data, "heroIntro") &&
+        optionalString(data, "heroButtonLabel") &&
+        optionalString(data, "heroImageAlt") &&
+        data.get("highlightsMode", "masonry") in ["masonry", "rotation"] &&
+        optionalString(data, "highlightsButtonLabel") &&
+        optionalString(data, "highlightsKicker") &&
+        optionalString(data, "highlightsTitle") &&
+        optionalString(data, "highlightsIntro") &&
+        optionalString(data, "galleryKicker") &&
+        optionalString(data, "galleryTitle") &&
+        optionalString(data, "galleryIntro") &&
+        optionalString(data, "albumSearchLabel") &&
+        optionalString(data, "albumSearchPlaceholder") &&
+        optionalString(data, "categoryFilterLabel") &&
+        optionalString(data, "monthFilterLabel") &&
+        optionalString(data, "allCategoriesLabel") &&
+        optionalString(data, "noAlbumsTitle") &&
+        optionalString(data, "noAlbumsBody") &&
+        optionalString(data, "aboutKicker") &&
+        optionalString(data, "aboutTitle") &&
+        optionalString(data, "aboutTitleSizeDesktop") &&
+        optionalString(data, "aboutTitleSizeMobile") &&
+        optionalString(data, "aboutBody") &&
+        optionalString(data, "instagramLabel") &&
+        optionalString(data, "instagramUrl") &&
+        optionalString(data, "emailLabel") &&
+        optionalString(data, "emailUrl") &&
+        optionalString(data, "bookingLabel") &&
+        optionalString(data, "bookingUrl") &&
+        optionalString(data, "footerNote") &&
+        optionalString(data, "seoTitle") &&
+        optionalString(data, "seoDescription") &&
+        optionalString(data, "seoImageUrl") &&
+        optionalString(data, "photoLogLabel") &&
+        optionalString(data, "photoLogCaption") &&
+        optionalTimestamp(data, "createdAt") &&
+        optionalTimestamp(data, "updatedAt");
     }
 
     match /users/{uid} {
-      allow read: if signedIn() && (uid == request.auth.uid || isAdmin());
-      allow create, update: if validOwnerProfile(uid);
-      allow delete: if false;
-    }
+      allow get: if hasUserProfile() &&
+        uid == request.auth.uid;
+      allow list: if false;
 
-    match /categories/{categoryId} {
-      allow read: if resource.data.visibleInDropdown == true || isAdmin();
-      allow create, update, delete: if isAdmin();
-    }
+      // User and role lifecycle is Admin-SDK-only. In particular, no browser
+      // can seed, promote, demote, or delete an owner.
+      allow create, update, delete: if false;
 
-    match /albums/{albumId} {
-      allow read: if true;
-      allow create, update, delete: if isAdmin();
-
-      match /photos/{photoId} {
-        allow read: if albumIsPublic(albumId) || hasAlbumAccess(albumId);
-        allow create, update, delete: if isAdmin();
-      }
-
-      match /passcodes/{passcodeId} {
-        allow read: if isAdmin();
+      match /grants/{grantId} {
+        allow get, list: if hasUserProfile() &&
+          uid == request.auth.uid;
         allow create, update, delete: if false;
       }
     }
 
+    match /categories/{categoryId} {
+      // Catalog projections are callable-only so operational writer fields
+      // can never make browser visibility depend on document shape.
+      allow get, list: if false;
+      allow create, update, delete: if false;
+    }
+
+    match /albums/{albumId} {
+      allow get, list: if false;
+      allow create, update, delete: if false;
+
+      // Photo metadata includes private object paths and original filenames.
+      // Public, account, and admin projections are delivered by Functions.
+      match /photos/{photoId} {
+        allow read, write: if false;
+      }
+
+      // Hashes, salts, KDF parameters, and labels are server-only.
+      match /passcodes/{passcodeId} {
+        allow read, write: if false;
+      }
+    }
+
     match /homepageCycleImages/{imageId} {
-      allow read: if resource.data.active == true || isAdmin();
-      allow create, update, delete: if isAdmin();
+      allow get, list: if false;
+      allow create, update, delete: if false;
     }
 
     match /homepageFeatureImages/{imageId} {
-      allow read: if resource.data.active == true || isAdmin();
-      allow create, update, delete: if isAdmin();
+      allow get, list: if false;
+      allow create, update, delete: if false;
     }
 
     match /siteContent/{contentId} {
-      allow read: if true;
-      allow create, update, delete: if isAdmin();
+      allow get, list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // Media records are the server-only source of truth for object paths,
+    // hashes, processing state, and derivative ownership.
+    match /mediaObjects/{mediaId} {
+      allow read, write: if false;
+    }
+
+    match /auditEvents/{eventId} {
+      allow read, write: if false;
+    }
+
+    match /downloadJobs/{jobId} {
+      allow read, write: if false;
+    }
+
+    match /deletionJobs/{jobId} {
+      allow read, write: if false;
+    }
+
+    match /accessHistory/{eventId} {
+      allow read, write: if false;
+    }
+
+    // Rate limits, access tokens, idempotency records, and any future
+    // security namespace are never available to browser SDKs.
+    match /_security/{document=**} {
+      allow read, write: if false;
     }
 
     match /{document=**} {

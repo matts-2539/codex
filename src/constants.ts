@@ -1,6 +1,5 @@
 import type { HomeContent } from "./types";
 
-export const OWNER_EMAIL = import.meta.env.VITE_OWNER_EMAIL || "OWNER_EMAIL_HERE";
 export const SITE_NAME = "Matthew Stock";
 export const FUNCTIONS_REGION = import.meta.env.VITE_FIREBASE_FUNCTIONS_REGION || "us-central1";
 

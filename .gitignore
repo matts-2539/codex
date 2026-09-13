@@ -47,7 +47,8 @@ build/Release
 # Dependency directories
 node_modules/
 dist/
-public/
+/public/
+*.tsbuildinfo
 
 # Optional npm cache directory
 .npm
@@ -72,6 +73,8 @@ public/
 
 # Extra secret safety
 .env*
+!.env.example
+!functions/.env.example
 *.local
 *serviceAccount*.json
 *service-account*.json

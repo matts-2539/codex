@@ -4,6 +4,76 @@ This document describes the current working tree of the Stock Photography portfo
 
 No production identifiers, owner email address, Firebase configuration values, album names, photograph filenames, or managed-user records are reproduced here. Values shown as `<redacted>` or placeholders must be supplied through the documented configuration process.
 
+## Implementation Delta — Gallery v2 (2026-07-22)
+
+The remainder of this document is the original pre-rebuild product and risk
+audit. It remains the acceptance and migration baseline, but statements about
+the old working tree, branch, missing workflows, package versions, bundle
+shape, and implementation status are historical. The current implementation
+is on `feature/gallery-v2`; the default application is v2, while the legacy
+frontend remains available only through `VITE_APP_VARIANT=legacy` for
+comparison and rollback work.
+
+Implemented locally:
+
+- A reversible public-design layer: `VITE_PUBLIC_DESIGN=current` preserves the
+  first Gallery v2 redesign and `VITE_PUBLIC_DESIGN=editorial` selects a
+  Projects-first editorial presentation. `VITE_APP_VARIANT=legacy` remains a
+  separate pre-rebuild comparison. All variants share the same authorized
+  admin, callable contracts, access gates, viewer, and media delivery.
+- Additive, default-safe curation fields for featured projects, homepage role,
+  delivery/editorial album presentation, noir/charcoal/warm-paper canvas,
+  project statement/location, photo sequence, display role, caption, credit,
+  and focal point. Missing fields resolve to the delivery grid, noir canvas,
+  and automatic layout; no existing album is implicitly published as a
+  featured project.
+- A responsive, image-led public portfolio with editable hero/About typography,
+  Highlights, album discovery, canonical and compatibility album routes,
+  protected-album passcode/account fallback, accessible gallery/viewer states,
+  individual downloads, and partial/complete ZIP feedback.
+- A routed administration workspace for overview health, albums and
+  passcodes, photograph metadata/download/cover/delete controls, resumable
+  uploads, homepage media, site content, categories, users/grants, deletion
+  recovery, jobs, diagnostics, and redacted audit activity.
+- Callable-only application writes and sanitized public/admin projections.
+  Firestore browser reads are limited to an active user's own profile and
+  grants; private metadata, media ownership, passcode records, jobs, audit
+  records, and security bookkeeping remain server-only.
+- Exact-path Storage rules, short-lived authorized media delivery,
+  generation-aware upload/derivative/cover cleanup, token-free public cover
+  copies, versioned native-scrypt passcodes, bounded attempts, deterministic
+  ZIP artifacts, leased/retryable ZIP jobs, principal/source ZIP quotas,
+  idempotent mutations, soft deletion, and race-safe category/grant changes.
+- A dry-run-first migration tool that preserves Auth UIDs, document IDs,
+  compatibility URLs, byte-identical originals, assignments, and supported
+  passcodes. Apply mode requires full Auth and Storage inspection and refuses
+  all blockers. Redacted token/hash remediation is documented in
+  [`scripts/MIGRATION_REMEDIATION.md`](scripts/MIGRATION_REMEDIATION.md).
+
+Local verification completed against synthetic `demo-gallery-v2` data:
+
+- TypeScript, ESLint, frontend tests, Functions tests, migration/script tests,
+  Firestore/Storage rules tests, full Auth/Functions/Firestore/Storage emulator
+  integration tests, and the production build.
+- Desktop and mobile browser checks for the public homepage, discovery,
+  protected-album rejection/fallback, administrator sign-in/sign-out guards,
+  primary admin workspaces, navigation, keyboard dismissal, skip-link
+  targeting, and horizontal overflow.
+- Production dependency audit reports no known vulnerabilities in the root
+  application. Functions and development tooling retain moderate transitive
+  advisories in current upstream Firebase/Google/MCP dependencies; there are
+  no known high or critical advisories, and forced downgrades are not an
+  acceptable remediation.
+
+This is not a production deployment or a completed production migration. No
+production Firebase data was read or changed. Promotion remains blocked on
+backups, redacted production inventory/remediation, staging migration and
+end-to-end testing with representative media, deployed index verification,
+App Check/Auth/IAM/TTL/lifecycle/CORS/quota review, CSP review, rollback
+rehearsal, and explicit production approval. The current operational source
+of truth is [`README.md`](README.md); the detailed pre-rebuild requirements
+below still define what staging acceptance must prove.
+
 ## 1. Executive Summary
 
 The product is a React and Firebase photography portfolio for a Southern California photographer. It serves anonymous portfolio visitors, public-gallery visitors, invited passcode holders, owner-created authenticated users, and owner/admin content managers.

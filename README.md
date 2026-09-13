@@ -1,38 +1,105 @@
-# Stock Photo Gallery
+# Gallery v2
 
-A deployable React + Firebase photography gallery with public albums, locked albums, owner-created user accounts, admin content management, passcode access, full-resolution downloads, and short-lived private download URLs.
+Gallery v2 is a React and Firebase photography portfolio with public and
+passcode-protected albums, invitation-only accounts, original-quality
+downloads, and a routed administration workspace.
 
-## Stack
+The v2 implementation is the default application. Its original cinematic
+renderer remains available with `VITE_PUBLIC_DESIGN=current`, while the
+project-led editorial renderer uses `VITE_PUBLIC_DESIGN=editorial`. The
+pre-rebuild frontend remains behind `VITE_APP_VARIANT=legacy` for comparison
+and rollback work. The repository is not proof of a production deployment: cloud
+configuration, migration, staging, and release gates must pass before
+promotion.
 
-- React + Vite
-- Firebase Hosting
-- Firebase Auth
-- Firestore
-- Firebase Storage
-- Cloud Functions for passcodes, user creation, safe deletes, cover copying, and ZIP downloads
+## Product surfaces
 
-## Local Setup
+- `/` — either the preserved cinematic v2 portfolio or the editorial
+  Projects-first portfolio, plus signature image, selected edit, album
+  discovery, search, and category/date filters.
+- `/album/:albumId` — compatibility URL for existing shared links.
+- `/album/:albumId/:slug` — canonical album URL.
+- `/login` — invitation-only account sign-in with validated local return
+  routes.
+- `/admin` and nested routes — overview, albums and passcodes, photograph
+  management, uploads, homepage, website content, categories, users, and
+  operations/diagnostics.
+- Unknown routes render a branded, accessible recovery page.
 
-1. Install dependencies.
+Public, passcode, album-assigned, category-assigned, global trusted,
+administrator, and owner access are additive. A failed account route does not
+remove the passcode option.
+
+## Architecture
+
+- React 19, TypeScript, React Router, and Vite.
+- Firebase Authentication, Firestore, Storage, App Check, Hosting, and
+  second-generation callable/trigger Functions.
+- Runtime-validated v2 contracts in `src/v2/core`.
+- Sanitized, paginated public/admin projections through callable Functions.
+- Deny-by-default Firestore and Storage rules. Browser clients cannot write
+  application data directly.
+- Short-lived authorized media URLs. Private photo metadata, original paths,
+  passcode hashes, media-object records, audit records, and operational jobs
+  remain server-only.
+- Versioned media indirection through `mediaObjects`; legacy path fields are
+  read only during migration compatibility.
+
+The detailed product, security, data-model, migration, and acceptance
+specification remains in `HANDOFF.md`.
+
+## Safe local setup
+
+Requirements:
+
+- Node.js 22
+- Java 21 for Firebase emulators
+
+Install reproducibly:
 
 ```bash
-npm install
-cd functions
-npm install
-cd ..
+npm ci
+npm --prefix functions ci
 ```
 
-2. Create a Firebase project in the Firebase Console.
+The fastest fully isolated local start is:
 
-3. Enable Firebase products.
+```bash
+npm run local:v2
+```
 
-- Authentication: enable Email/Password sign-in.
-- Firestore: create a database.
-- Storage: create a default bucket.
-- Functions: enable Cloud Functions.
-- Hosting: enable Firebase Hosting.
+Open the printed v2 URL with `/login` (normally
+`http://127.0.0.1:5173/login`) and choose **Continue as local owner**. The
+command starts fresh Firebase emulators, creates a synthetic owner fixture, and
+starts the v2 frontend. It never selects or contacts a remote Firebase project.
 
-4. Copy config files.
+To compare both supported frontend variants against the same local backend:
+
+```bash
+npm run local:compare
+```
+
+- current v2 defaults to `http://127.0.0.1:5173`
+- editorial redesign defaults to `http://127.0.0.1:5174`
+
+To open the current v2, editorial redesign, and legacy frontend together:
+
+```bash
+npm run local:all
+```
+
+The legacy comparison defaults to `http://127.0.0.1:5175` in this mode.
+
+If either port is already occupied, the command selects the next available
+port and prints the exact URL. It does not stop the existing process.
+
+All variants use the same rebuilt, server-authorized `/admin` workspace. The
+old legacy admin implementation is not used because its direct browser writes
+are intentionally denied by the v2 security rules. Use `npm run local:legacy`
+when only the comparison frontend is needed. Press Control-C to stop the
+frontend and emulators.
+
+Create the local files:
 
 ```bash
 cp .env.example .env
@@ -40,307 +107,265 @@ cp .firebaserc.example .firebaserc
 cp functions/.env.example functions/.env
 ```
 
-5. Replace Firebase values in `.env`.
+The checked-in examples deliberately select `demo-gallery-v2` and enable all
+emulators. Keep those defaults for local development. A `demo-*` project ID
+cannot fall through to a real Firebase project, and the frontend refuses
+emulator mode with a non-demo project.
+
+For a split-terminal workflow, start the Firebase suite in one terminal:
 
 ```bash
-VITE_FIREBASE_API_KEY=...
-VITE_FIREBASE_AUTH_DOMAIN=YOUR_PROJECT_ID.firebaseapp.com
-VITE_FIREBASE_PROJECT_ID=YOUR_PROJECT_ID
-VITE_FIREBASE_STORAGE_BUCKET=YOUR_PROJECT_ID.appspot.com
-VITE_FIREBASE_MESSAGING_SENDER_ID=...
-VITE_FIREBASE_APP_ID=...
-VITE_FIREBASE_FUNCTIONS_REGION=us-central1
-VITE_OWNER_EMAIL=OWNER_EMAIL_HERE
+npm run emulators:local
 ```
 
-6. Replace `OWNER_EMAIL_HERE`.
-
-Use the real owner email in both files:
+Seed or refresh the local owner in a second terminal:
 
 ```bash
-VITE_OWNER_EMAIL=matthewstock08@icloud.com
-OWNER_EMAIL=matthewstock08@icloud.com
+npm run seed:local-owner
 ```
 
-The frontend value is used for display/setup consistency. The Cloud Functions value is the source of truth for automatically creating/updating the owner Firestore profile.
-
-7. Set your Firebase project id in `.firebaserc`.
-
-```json
-{
-  "projects": {
-    "default": "YOUR_PROJECT_ID"
-  }
-}
-```
-
-8. Seed the first owner account in Firebase Authentication.
-
-- Go to Firebase Console > Authentication > Users.
-- Add a user with `matthewstock08@icloud.com`.
-- Set a password.
-- Deploy Functions.
-- Log in through the site.
-
-When this email logs in, the `ensureCurrentUserProfile` callable automatically creates or updates `users/{uid}` with `role: "owner"`. Owner accounts cannot be deleted or demoted through the dashboard functions.
-
-## Run Locally
+Then start Vite in another:
 
 ```bash
 npm run dev
 ```
 
-The Vite dev server will print a local URL.
+The admin header identifies whether it is using Firebase emulators. In
+development, remote admin mutations are blocked unless
+`VITE_ALLOW_REMOTE_ADMIN_WRITES=true` is set for an explicitly reviewed
+staging session.
 
-## Deploy
+The local owner is a repository-defined synthetic test fixture, not a
+production account or backdoor. Its convenience button appears only when the
+frontend is connected to the `demo-gallery-v2` emulators; normal Firebase Auth,
+profile, role, Function, Firestore, and Storage checks still apply.
 
-Install Firebase CLI if needed:
+Do not point local development at production, copy production fixtures into
+emulators, or use real passcodes, emails, filenames, IDs, or URLs in tests.
 
-```bash
-npm install -g firebase-tools
-firebase login
+## Configuration
+
+Browser values are public build-time configuration:
+
+```dotenv
+VITE_FIREBASE_API_KEY=...
+VITE_FIREBASE_AUTH_DOMAIN=...
+VITE_FIREBASE_PROJECT_ID=...
+VITE_FIREBASE_STORAGE_BUCKET=...
+VITE_FIREBASE_MESSAGING_SENDER_ID=...
+VITE_FIREBASE_APP_ID=...
+VITE_FIREBASE_FUNCTIONS_REGION=us-central1
+VITE_EXPECTED_FIREBASE_PROJECT_ID=...
+VITE_USE_FIREBASE_EMULATORS=false
+VITE_ALLOW_REMOTE_ADMIN_WRITES=false
+VITE_APP_VARIANT=v2
+VITE_PUBLIC_DESIGN=current
+VITE_FIREBASE_APP_CHECK_SITE_KEY=...
 ```
 
-Deploy rules and indexes:
+`VITE_EXPECTED_FIREBASE_PROJECT_ID` must equal the selected Firebase project.
+No `VITE_` value is a secret or backend authority.
 
-```bash
-npm run deploy:rules
+Functions configuration:
+
+```dotenv
+OWNER_UID=...
+FUNCTIONS_REGION=us-central1
+ENFORCE_APP_CHECK=true
 ```
 
-Deploy Functions:
+`OWNER_UID` is the pre-seeded Firebase Auth UID of the sole immutable owner.
+An email address is never owner authority. Create and verify that Auth user
+first, then inspect the guarded profile bootstrap without writing:
 
 ```bash
-npm run deploy:functions
+npm run bootstrap:owner -- --project PROJECT_ID --uid OWNER_UID --dry-run
 ```
 
-Build and deploy Hosting:
+An apply additionally requires exact project and UID confirmations (plus
+`--allow-default-project` when applicable). Review the script's redacted
+report before running it. The browser cannot bootstrap an owner. Every other
+account is created and granted access by an authorized operator.
+
+Production requires a registered reCAPTCHA Enterprise App Check provider.
+Functions enforce App Check outside the emulator unless explicitly configured
+otherwise.
+
+## Validation
+
+Run the complete local gate:
 
 ```bash
+npm run typecheck
+npm run lint
+npm test
+npm run test:functions
+npm run test:functions:emulator
+npm run test:scripts
+npm run test:rules
 npm run build
-npm run deploy
 ```
 
-## Security Model
+`npm run test:rules` always uses the synthetic `demo-gallery-v2` project and
+the local Firestore/Storage emulators. It must never be changed to a real
+project ID. `npm run test:functions:emulator` additionally exercises callable
+authorization, transactional race handling, owner bootstrap, and migration
+apply blockers against the complete local emulator suite.
 
-Storage files are not globally public by default.
+CI performs the same checks with Node 22 and Java 21, then verifies that
+validation did not alter tracked files.
 
-Public-safe files:
+## Security model
 
-- `homepageCycle/{imageId}/...` is readable only when `homepageCycleImages/{imageId}.active == true`.
-- The signature image path is readable only when it exactly matches the active
-  `homepageFeatureImages/primary.storagePath` value.
-- `albums/{albumId}/covers/...` is readable only when the album has `showCoverPublicly == true`.
-- Public album previews are readable by anyone.
-- Public album originals are readable by anyone only when the album has `downloadsEnabled == true` and the photo has `downloadEnabled == true`.
+- Firestore browser access is limited to an active user's own profile and
+  grants. Public content, album discovery, protected metadata, and all admin
+  reads use sanitized Functions projections; application collections have no
+  direct browser writes.
+- Storage allows only exact current active homepage media and intentionally
+  public covers through compatibility reads. It denies browser listing,
+  uploads, originals, photo derivatives, ZIPs, staging objects, and private or
+  old/orphan media.
+- Functions load the authoritative profile, album, category, grant, photo,
+  and media state. Client roles, paths, flags, IDs, and claimed capabilities
+  are not trusted.
+- View-preview, view-original, download-original, and manage capabilities are
+  separate. Disabled downloads never receive original bytes or an equivalent
+  bearer URL.
+- Passcodes use versioned native scrypt. Legacy salted SHA-256 records are
+  accepted only for migration and are rehashed after a successful check.
+  Plain passcodes are never stored or returned.
+- Query-string passcodes are captured once and removed from the visible URL
+  and history. Access grants remain short-lived and in memory.
+- Passcode attempts are bounded and use expiring records. App Check protects
+  production callable traffic.
+- Individual and archive downloads use short-lived attachment URLs. ZIPs
+  preserve original bytes with store-mode archiving, return an explicit
+  manifest for unavailable selections, and are quota-bounded by principal and
+  source. Immediate artifacts are coordinated by an exact manifest identity;
+  larger requests use leased, retryable jobs instead of exceeding a callable
+  timeout.
+- Administrative mutations use validated payloads, server authorization,
+  idempotency keys where needed, audit events, soft deletion, and restore
+  windows.
+- JPEG, PNG, WebP, HEIC, and HEIF uploads are content-decoded server-side.
+  Originals remain unchanged; previews are re-encoded and versioned. HEIC
+  processing is pixel-bounded and serialized to stay within the Function
+  memory budget.
+- Upload finalization, derivative generation, cover replacement, and cleanup
+  are generation-aware and retryable. Public cover copies discard Firebase
+  download tokens and unrelated source metadata before publication.
 
-Locked/private files:
+Browser security headers are declared in `firebase.json`. The Content Security
+Policy is report-only until a staging review confirms every required Firebase
+and media origin.
 
-- Locked album photo metadata is readable only by signed-in users with Firestore permissions.
-- Locked album previews/originals are readable through Storage rules only for authenticated users with album access.
-- Guests with passcodes never receive permanent Firebase Storage download tokens.
-- Guest passcode access goes through `validateAlbumPasscode`, which checks salted SHA-256 hashes in Firestore and returns short-lived signed URLs.
-- Passcode attempts are rate-limited in Cloud Functions by album and client address.
-- The app keeps passcode access in memory for the current page load. It does not save passcode unlocks in local storage.
-- `/album/albumId?code=PASSCODE` resubmits the code on that page load.
+## Migration
 
-Admin writes are enforced by Firestore and Storage rules. The dashboard hiding a button is never the only protection.
+The compatibility migration preserves Auth UIDs, Firestore document IDs,
+existing `/album/:albumId` links, original bytes, supported legacy paths,
+passcodes, and access assignments.
 
-## Passcodes
+Dry-run is the default:
 
-Passcodes are created through Cloud Functions. Firestore stores:
-
-```js
-{
-  label,
-  passcodeHash,
-  passcodeSalt,
-  active,
-  createdAt,
-  updatedAt
-}
+```bash
+node scripts/migrate-gallery-v2.mjs \
+  --project PROJECT_ID \
+  --bucket BUCKET_NAME \
+  --dry-run \
+  --fail-on-blockers
 ```
 
-Plain passcodes are not stored. Admins can add, pause, and delete passcode records, but cannot recover a plain passcode later.
+Applying requires both an explicit mode and an exact project confirmation:
 
-## Final Firestore Model
+```bash
+node scripts/migrate-gallery-v2.mjs \
+  --project PROJECT_ID \
+  --bucket BUCKET_NAME \
+  --apply \
+  --confirm-project PROJECT_ID
+```
 
-```txt
+If `PROJECT_ID` is the `.firebaserc` default, apply also requires
+`--allow-default-project`. Never apply until the dry-run report has been
+reviewed, backed up, reproduced in staging, and paired with a rollback plan.
+The tool emits aggregate/redacted results and does not delete objects or
+revoke tokens. Apply mode requires complete Auth and Storage inspection and
+automatically refuses every reported blocker; `--skip-auth` and
+`--skip-storage` are dry-run diagnostics only. See
+[`scripts/MIGRATION_REMEDIATION.md`](scripts/MIGRATION_REMEDIATION.md) for the
+redacted hash/token remediation process.
+
+## Media and data compatibility
+
+Primary collections:
+
+```text
 users/{uid}
-  email
-  displayName
-  role: "owner" | "admin" | "trusted" | "limited"
-  allAccess
-  allowedAlbumIds
-  allowedCategoryIds
-  createdAt
-  updatedAt
-  lastLoginAt
-
+users/{uid}/grants/{grantId}
 categories/{categoryId}
-  name
-  slug
-  visibleInDropdown
-  createdAt
-  updatedAt
-
 albums/{albumId}
-  title
-  slug
-  description
-  categoryId
-  categoryName
-  month
-  year
-  visibility: "public" | "locked"
-  downloadsEnabled
-  coverImagePath
-  showCoverPublicly
-  photoCount
-  createdAt
-  updatedAt
-
 albums/{albumId}/photos/{photoId}
-  storagePath        # full-resolution original
-  previewPath        # smaller grid preview
-  filename
-  originalFilename
-  contentType
-  size
-  width
-  height
-  downloadEnabled
-  createdAt
-
 albums/{albumId}/passcodes/{passcodeId}
-  label
-  passcodeHash
-  passcodeSalt
-  active
-  createdAt
-  updatedAt
-
-homepageCycleImages/{imageId}
-  storagePath
-  filename
-  order
-  active
-  createdAt
-
 homepageFeatureImages/primary
-  storagePath
-  filename
-  active
-  createdAt
-  updatedAt
-
+homepageCycleImages/{imageId}
 siteContent/home
-  siteName
-  heroKicker
-  heroTitle
-  heroIntro
-  heroButtonLabel
-  heroImageAlt
-  highlightsButtonLabel
-  highlightsKicker
-  highlightsTitle
-  highlightsIntro
-  galleryKicker
-  galleryTitle
-  ...
+mediaObjects/{mediaId}
+downloadJobs/{jobId}
+zipArtifacts/{artifactId}
+deletionJobs/{jobId}
+auditEvents/{eventId}
+accessHistory/{eventId}
+_security/accessGrants/tokens/{tokenHash}
+_security/passcodeRateLimits/attempts/{attemptKey}
+_security/zipRateLimits/attempts/{attemptKey}
+_security/idempotency/requests/{requestKey}
+_security/categorySlugs/reservations/{slugHash}
+_security/uploadSessions/sessions/{sessionId}
 ```
 
-## Storage Layout
+Primary Storage classes:
 
-```txt
-homepageCycle/{imageId}/{filename}.jpg
-homepageFeature/primary/{filename}.jpg
-albums/{albumId}/covers/{filename}.jpg
-albums/{albumId}/photos/{photoId}/previews/{filename}.jpg
-albums/{albumId}/photos/{photoId}/originals/{filename}
-album-zips/{albumId}/{photoManifestHash}.zip
+```text
+homepageFeature/primary/...
+homepageCycle/{imageId}/...
+albums/{albumId}/covers/...
+albums/{albumId}/photos/{photoId}/originals/...
+albums/{albumId}/photos/{photoId}/previews/...
+upload-staging/{sessionId}/source
+revocable-media/...
+album-zips/{albumId}/...
 ```
 
-`album-zips` is not readable by rules. ZIP access is through a short-lived signed URL from Cloud Functions. Generated
-ZIPs are cached by their photo manifest, so repeated downloads of an unchanged album or selection do not rebuild the
-archive. Old cache versions remain private and are removed when the album is deleted.
+Paths are never treated as public authorization merely because they match
+this layout. Server-side `mediaObjects` ownership/kind checks and exact-path
+validation remain required.
 
-## Transfer Performance
+## Release procedure
 
-- Album and homepage batches use three bounded workers instead of uploading every file serially.
-- Each album original and its preview upload at the same time.
-- The initial cover is copied inside Cloud Storage instead of uploading the preview a second time from the browser.
-- ZIP creation uses lossless ZIP store mode. JPEG and most camera formats are already compressed, so recompressing them
-  consumes time while usually saving very little space.
-- Original-file existence checks run with bounded concurrency.
-- An unchanged ZIP is reused from private Storage after the first request.
-- The ZIP function has a five-minute timeout and 512 MiB memory. It remains capped at one instance to avoid exhausting
-  the project's regional CPU quota.
+There is intentionally no automatic production deployment in CI.
 
-The first ZIP for a large album cannot be instant: Cloud Functions must read every original from Storage and write the
-archive before the browser can download it. Repeated requests for the same photo set should be much faster.
+Before any deployment:
 
-For best performance, keep the Storage bucket and `FUNCTIONS_REGION` in compatible nearby locations. Check the bucket's
-location in Google Cloud Console before changing regions; changing the region also requires updating
-`VITE_FIREBASE_FUNCTIONS_REGION` and redeploying the functions.
+1. Review the exact commit/diff and confirm the Firebase project explicitly.
+2. Back up Auth/Firestore/Storage and run the migration dry-run.
+3. Pass all local/CI gates and the complete emulator authorization matrix.
+4. Verify Email/Password policy, pre-seeded `OWNER_UID`, App Check, TTL
+   policies, Storage lifecycle/CORS, runtime service-account signing IAM,
+   regional quota, and required indexes in staging.
+5. Apply the migration to staging and exercise public, passcode, assignment,
+   admin, upload, delete/restore, individual download, immediate ZIP, and
+   queued ZIP flows.
+6. Deploy rules/indexes and Functions to staging, then build the exact reviewed
+   source and deploy Hosting to a preview channel.
+7. Review CSP reports, keyboard/mobile behavior, previous-URL revocation, and
+   rollback.
+8. Promote only after the acceptance criteria in `HANDOFF.md` pass.
 
-## Role Rules
+Use explicit Firebase `--project` and `--only` targets. Avoid the broad
+`npm run deploy` command for a controlled release.
 
-- Owner: full access forever, cannot be deleted or demoted in the dashboard.
-- Admin: can manage content and users, but cannot create/demote/delete owner accounts.
-- Trusted User: can access assigned albums, assigned categories, or all albums if granted.
-- Limited User: can access only specifically assigned albums.
-
-## Download Behavior
-
-- Individual public downloads use Firebase Storage reads only when the album and photo allow downloads.
-- Locked account-based downloads fetch blobs through the Firebase SDK with Auth instead of exposing permanent token URLs.
-- Passcode downloads use short-lived signed URLs returned only after passcode validation.
-- ZIP downloads are created by Cloud Functions and returned as short-lived signed URLs.
-
-For very large albums, server-side ZIP creation can hit Function time or memory limits. The scalable production extension is to enqueue ZIP jobs with Cloud Tasks, write the ZIP to Storage, and notify the visitor when the temporary signed link is ready.
-
-## Admin Dashboard
-
-The dashboard includes:
-
-- Create/edit/delete albums.
-- Set album visibility, category, month/year, description, cover policy, and downloads.
-- Batch upload photos to albums.
-- Set a photo preview as the public-safe album cover.
-- Manage the homepage signature image and masonry highlight images.
-- Create/edit/hide/show/delete categories.
-- Add/pause/delete album passcodes.
-- Create owner-managed Firebase Auth users.
-- Assign roles and permissions.
-- Delete albums/photos/users with confirmation modals.
-
-## Homepage Variations with GitHub
-
-Keep `main` as the live design and create one branch for each homepage variation:
-
-```bash
-git switch main
-git pull
-git switch -c homepage/minimal
-```
-
-After making and reviewing that variation:
-
-```bash
-npm run build
-firebase hosting:channel:deploy homepage-minimal
-git add .
-git commit -m "Create minimal homepage variation"
-git push -u origin homepage/minimal
-```
-
-Firebase returns a temporary preview URL. Preview URLs are public to anyone who has the link and use the real Firebase
-backend, while the existing Auth, Firestore, and Storage rules still protect private gallery data. Repeat this flow with
-names such as `homepage/editorial` or `homepage/full-bleed`, then merge only the chosen branch into `main`.
-
-## Notes Before Production
-
-- Update the site name and homepage copy from the dashboard's Website Text section.
-- Use public-safe images for homepage highlights, the signature image, and album covers.
-- Keep `functions/.env` out of source control if it contains real production values.
-- Review Firebase billing and Function limits before hosting very large galleries.
+Cloud requirements that source code cannot verify include IAM signing
+permission, Auth provider policy, App Check registration, TTL/lifecycle
+policies, CORS, quotas, deployed indexes, and existing download-token
+inventory. Until those are verified in staging, the rebuild is implemented
+locally but not production-ready or deployed.

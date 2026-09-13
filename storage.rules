@@ -2,121 +2,126 @@ rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
-    function signedIn() {
-      return request.auth != null;
-    }
-
-    function userPath(uid) {
-      return /databases/(default)/documents/users/$(uid);
-    }
-
-    function hasUserDoc() {
-      return signedIn() && firestore.exists(userPath(request.auth.uid));
-    }
-
-    function currentUser() {
-      return firestore.get(userPath(request.auth.uid));
-    }
-
-    function isAdmin() {
-      return hasUserDoc() && currentUser().data.role in ["owner", "admin"];
+    function isNotDeleted(data) {
+      return !data.keys().hasAny(["deletedAt"]) || data.deletedAt == null;
     }
 
     function albumPath(albumId) {
       return /databases/(default)/documents/albums/$(albumId);
     }
 
-    function albumExists(albumId) {
-      return firestore.exists(albumPath(albumId));
-    }
-
-    function album(albumId) {
-      return firestore.get(albumPath(albumId));
-    }
-
-    function photoPath(albumId, photoId) {
-      return /databases/(default)/documents/albums/$(albumId)/photos/$(photoId);
-    }
-
-    function photoExists(albumId, photoId) {
-      return firestore.exists(photoPath(albumId, photoId));
-    }
-
-    function photo(albumId, photoId) {
-      return firestore.get(photoPath(albumId, photoId));
-    }
-
-    function homepageImagePath(imageId) {
+    function highlightPath(imageId) {
       return /databases/(default)/documents/homepageCycleImages/$(imageId);
     }
 
-    function homepageFeatureImagePath(imageId) {
+    function featurePath(imageId) {
       return /databases/(default)/documents/homepageFeatureImages/$(imageId);
     }
 
-    function hasAlbumAccess(albumId) {
-      return hasUserDoc() && albumExists(albumId) && (
-        currentUser().data.role in ["owner", "admin"] ||
-        (
-          currentUser().data.role == "trusted" &&
-          (
-            currentUser().data.allAccess == true ||
-            currentUser().data.allowedAlbumIds.hasAny([albumId]) ||
-            currentUser().data.allowedCategoryIds.hasAny([album(albumId).data.categoryId])
-          )
-        ) ||
-        (
-          currentUser().data.role == "limited" &&
-          currentUser().data.allowedAlbumIds.hasAny([albumId])
-        )
+    function mediaPath(mediaId) {
+      return /databases/(default)/documents/mediaObjects/$(mediaId);
+    }
+
+    function exactPublicHighlight(imageId, objectPath) {
+      let highlightDocument = firestore.get(highlightPath(imageId));
+      let mediaDocument = firestore.get(
+        mediaPath(highlightDocument.data.mediaId)
       );
+      return highlightDocument.data.keys().hasAll(["mediaId"]) &&
+        highlightDocument.data.schemaVersion == 2 &&
+        highlightDocument.data.active == true &&
+        isNotDeleted(highlightDocument.data) &&
+        mediaDocument.data.kind == "homepageHighlight" &&
+        mediaDocument.data.ownerId == imageId &&
+        mediaDocument.data.storagePath == objectPath &&
+        isNotDeleted(mediaDocument.data);
     }
 
-    function albumIsPublic(albumId) {
-      return albumExists(albumId) && album(albumId).data.visibility == "public";
+    function exactPublicFeature(imageId, objectPath) {
+      let featureDocument = firestore.get(featurePath(imageId));
+      let mediaDocument = firestore.get(
+        mediaPath(featureDocument.data.mediaId)
+      );
+      return featureDocument.data.keys().hasAll(["mediaId"]) &&
+        featureDocument.data.schemaVersion == 2 &&
+        featureDocument.data.active == true &&
+        isNotDeleted(featureDocument.data) &&
+        mediaDocument.data.kind == "homepageFeature" &&
+        mediaDocument.data.ownerId == imageId &&
+        mediaDocument.data.storagePath == objectPath &&
+        isNotDeleted(mediaDocument.data);
     }
 
-    function originalsDownloadable(albumId, photoId) {
-      return albumExists(albumId) &&
-        photoExists(albumId, photoId) &&
-        album(albumId).data.downloadsEnabled == true &&
-        photo(albumId, photoId).data.downloadEnabled == true;
+    function exactPublicCover(albumId, objectPath) {
+      let albumDocument = firestore.get(albumPath(albumId));
+      let mediaDocument = firestore.get(
+        mediaPath(albumDocument.data.coverMediaId)
+      );
+      return albumDocument.data.keys().hasAll(["coverMediaId"]) &&
+        albumDocument.data.schemaVersion == 2 &&
+        albumDocument.data.visibility == "public" &&
+        albumDocument.data.showCoverPublicly == true &&
+        isNotDeleted(albumDocument.data) &&
+        mediaDocument.data.kind == "albumCover" &&
+        mediaDocument.data.ownerId == albumId &&
+        mediaDocument.data.albumId == albumId &&
+        mediaDocument.data.storagePath == objectPath &&
+        isNotDeleted(mediaDocument.data);
     }
 
-    match /homepageCycle/{imageId}/{fileName=**} {
-      allow read: if firestore.exists(homepageImagePath(imageId)) &&
-        firestore.get(homepageImagePath(imageId)).data.active == true;
-      allow write, delete: if isAdmin();
+    // These compatibility reads use exactly two Firestore documents: the
+    // public projection and its current media record. More complex media is
+    // delivered by authorized Functions because Storage Rules permit at most
+    // two Firestore document accesses per request.
+    match /homepageCycle/{imageId}/{fileName} {
+      allow get: if exactPublicHighlight(
+          imageId,
+          "homepageCycle/" + imageId + "/" + fileName
+        );
+      allow list, write: if false;
     }
 
     match /homepageFeature/{imageId}/{fileName} {
-      allow read: if firestore.exists(homepageFeatureImagePath(imageId)) &&
-        firestore.get(homepageFeatureImagePath(imageId)).data.active == true &&
-        firestore.get(homepageFeatureImagePath(imageId)).data.storagePath ==
-          "homepageFeature/" + imageId + "/" + fileName;
-      allow write, delete: if isAdmin();
+      allow get: if exactPublicFeature(
+          imageId,
+          "homepageFeature/" + imageId + "/" + fileName
+        );
+      allow list, write: if false;
     }
 
-    match /albums/{albumId}/covers/{fileName=**} {
-      allow read: if albumExists(albumId) &&
-        album(albumId).data.showCoverPublicly == true;
-      allow write, delete: if isAdmin();
+    match /albums/{albumId}/covers/{fileName} {
+      allow get: if exactPublicCover(
+          albumId,
+          "albums/" + albumId + "/covers/" + fileName
+        );
+      allow list, write: if false;
     }
 
-    match /albums/{albumId}/photos/{photoId}/previews/{fileName=**} {
-      allow read: if albumIsPublic(albumId) || hasAlbumAccess(albumId);
-      allow write, delete: if isAdmin();
+    // Photo previews require album, photo, and media state. That exceeds the
+    // Storage Rules two-document limit, so the browser receives only
+    // short-lived, exact URLs from authorized Functions.
+    match /albums/{albumId}/photos/{photoId}/previews/{fileName} {
+      allow read, write: if false;
     }
 
-    match /albums/{albumId}/photos/{photoId}/originals/{fileName=**} {
-      allow read: if (albumIsPublic(albumId) && originalsDownloadable(albumId, photoId)) ||
-        (hasAlbumAccess(albumId) && originalsDownloadable(albumId, photoId)) ||
-        isAdmin();
-      allow write, delete: if isAdmin();
+    // Originals, resumable-upload staging objects, revocable delivery
+    // objects, and ZIPs are delivered only by an authorized server endpoint
+    // or short-lived signed URL. Firebase browser Storage rules never grant
+    // access, including to admins.
+    match /albums/{albumId}/photos/{photoId}/originals/{fileName} {
+      allow read, write: if false;
     }
 
-    match /album-zips/{albumId}/{fileName=**} {
-      allow read, write, delete: if false;
+    match /upload-staging/{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    match /revocable-media/{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    match /album-zips/{allPaths=**} {
+      allow read, write: if false;
     }
 
     match /{allPaths=**} {

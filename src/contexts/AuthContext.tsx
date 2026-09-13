@@ -1,9 +1,9 @@
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, type User } from "firebase/auth";
-import { doc, onSnapshot, serverTimestamp, setDoc } from "firebase/firestore";
+import { doc, onSnapshot } from "firebase/firestore";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { OWNER_EMAIL } from "../constants";
 import { auth, db } from "../config/firebase";
 import type { GalleryUser } from "../types";
+import { hasAdminAccess, hasOwnerAccess } from "./authPolicy";
 
 interface AuthContextValue {
   firebaseUser: User | null;
@@ -17,27 +17,6 @@ interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
-
-async function ensureOwnerProfile(user: User) {
-  const email = user.email?.toLowerCase();
-  if (!email || email !== OWNER_EMAIL.toLowerCase()) return;
-
-  await setDoc(
-    doc(db, "users", user.uid),
-    {
-      email,
-      displayName: user.displayName || email,
-      role: "owner",
-      allAccess: true,
-      allowedAlbumIds: [],
-      allowedCategoryIds: [],
-      updatedAt: serverTimestamp(),
-      lastLoginAt: serverTimestamp(),
-      createdAt: serverTimestamp(),
-    },
-    { merge: true },
-  );
-}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
@@ -61,13 +40,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       setLoading(true);
 
-      try {
-        await ensureOwnerProfile(user);
-      } catch (error) {
-        console.warn("Profile bootstrap failed", error);
-        setAuthError("Your account signed in, but the profile check could not complete.");
-      }
-
       stopProfile = onSnapshot(
         doc(db, "users", user.uid),
         (snapshot) => {
@@ -76,6 +48,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         },
         (error) => {
           console.warn("Profile subscription failed", error);
+          // Never retain a previously privileged profile after the
+          // authoritative listener loses access (for example, when an
+          // administrator is disabled or soft-deleted).
+          setProfile(null);
           setAuthError("Could not load your gallery permissions.");
           setLoading(false);
         },
@@ -94,8 +70,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       profile,
       loading,
       authError,
-      isAdmin: profile?.role === "owner" || profile?.role === "admin",
-      isOwner: profile?.role === "owner",
+      isAdmin: hasAdminAccess(profile),
+      isOwner: hasOwnerAccess(profile),
       login: async (email, password) => {
         await signInWithEmailAndPassword(auth, email, password);
       },
@@ -107,6 +83,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
+// eslint-disable-next-line react-refresh/only-export-components -- The provider and its typed consumer hook form one context API.
 export function useAuth() {
   const context = useContext(AuthContext);
   if (!context) {

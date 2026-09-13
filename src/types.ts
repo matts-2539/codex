@@ -8,12 +8,15 @@ export interface GalleryUser {
   email: string;
   displayName: string;
   role: UserRole;
+  active?: boolean;
+  disabled?: boolean;
   allAccess: boolean;
   allowedAlbumIds: string[];
   allowedCategoryIds: string[];
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
   lastLoginAt?: Timestamp;
+  deletedAt?: Timestamp;
 }
 
 export interface Category {
